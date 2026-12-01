@@ -93,7 +93,7 @@ jobs:
         with:
           submodules: recursive
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache meson pkg-config nasm
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache meson pkg-config nasm glslang-tools python3-mako
       - name: Android Java
         uses: actions/setup-java@v4
         with:
@@ -121,9 +121,14 @@ jobs:
           path: ${{ runner.temp }}/shared-game
       - name: Unpack generated sources
         run: tar -xzf "$RUNNER_TEMP/shared-game/shared-game.tar.gz"
+      - name: Prepare Android dependencies
+        run: |
+          bash tools/scripts/prepare_sources.sh
+          bash tools/scripts/build_android_externals.sh || bash tools/scripts/build_externals.sh android-arm64
       - name: Build Android APK
         run: |
-          bash tools/scripts/build_android.sh || cmake --preset android-arm64 && cmake --build --preset android-arm64
+          cmake --preset android-arm64
+          cmake --build --preset android-arm64
       - uses: actions/upload-artifact@v4
         with:
           name: DiRT2-Android
