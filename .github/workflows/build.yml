@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache meson pkg-config nasm
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache meson pkg-config nasm glslang-tools
       - name: Host identity
         id: host
         run: |
@@ -120,18 +120,14 @@ jobs:
           name: shared-game-inputs
           path: ${{ runner.temp }}/shared-game
       - name: Unpack generated sources
-        run: tar -xzf "$RUNNER_TEMP/shared-game/shared-game.tar.gz"
-      - name: Prepare Android dependencies
         run: |
-          bash tools/scripts/prepare_sources.sh
-          bash tools/scripts/build_android_externals.sh || bash tools/scripts/build_externals.sh android-arm64
+          tar -xzf "$RUNNER_TEMP/shared-game/shared-game.tar.gz"
+          cp build/ci-game/dirt2.ico ./dirt2.ico
       - name: Build Android APK
-        run: |
-          cmake --preset android-arm64
-          cmake --build --preset android-arm64
+        run: bash tools/scripts/build_android.sh
       - uses: actions/upload-artifact@v4
         with:
           name: DiRT2-Android
-          path: build/**/*.apk
+          path: build/package/android/DiRT2-android-arm64-debug.apk
           retention-days: 7
           if-no-files-found: error
