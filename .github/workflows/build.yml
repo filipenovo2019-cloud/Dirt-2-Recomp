@@ -123,6 +123,8 @@ jobs:
         run: |
           tar -xzf "$RUNNER_TEMP/shared-game/shared-game.tar.gz"
           cp build/ci-game/dirt2.ico ./dirt2.ico
+          mkdir -p "Colin McRae DiRT 2 (v.1.1) [Steam-Rip]/Dirt 2"
+          cp build/ci-game/dirt2.ico "Colin McRae DiRT 2 (v.1.1) [Steam-Rip]/Dirt 2/dirt2.ico"
       - name: Build Android APK
         run: |
           sudo rm -rf /usr/include/c++/15
