@@ -125,7 +125,7 @@ jobs:
           cp build/ci-game/dirt2.ico ./dirt2.ico
       - name: Build Android APK
         run: |
-          sed -i 's/cmake -S /cmake -DCMAKE_CXX_SCAN_FOR_MODULES=OFF -S /g' tools/scripts/build_android.sh
+          sudo rm -rf /usr/include/c++/15
           bash tools/scripts/build_android.sh
       - uses: actions/upload-artifact@v4
         with:
