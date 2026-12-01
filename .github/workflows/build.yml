@@ -22,7 +22,6 @@ env:
   CCACHE_MAXSIZE: 4G
   DIRT2_ENABLE_CCACHE: '1'
   DIRT2_BUILD_JOBS: '4'
-  CMAKE_CXX_SCAN_FOR_MODULES: 'OFF'
 
 jobs:
   prepare:
@@ -34,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache meson pkg-config nasm glslang-tools libstdc++-15-dev
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache meson pkg-config nasm glslang-tools
       - name: Host identity
         id: host
         run: |
@@ -94,7 +93,7 @@ jobs:
         with:
           submodules: recursive
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache meson pkg-config nasm glslang-tools python3-mako libstdc++-15-dev
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache meson pkg-config nasm glslang-tools python3-mako
       - name: Android Java
         uses: actions/setup-java@v4
         with:
@@ -125,7 +124,9 @@ jobs:
           tar -xzf "$RUNNER_TEMP/shared-game/shared-game.tar.gz"
           cp build/ci-game/dirt2.ico ./dirt2.ico
       - name: Build Android APK
-        run: bash tools/scripts/build_android.sh
+        run: |
+          sed -i 's/cmake -S /cmake -DCMAKE_CXX_SCAN_FOR_MODULES=OFF -S /g' tools/scripts/build_android.sh
+          bash tools/scripts/build_android.sh
       - uses: actions/upload-artifact@v4
         with:
           name: DiRT2-Android
