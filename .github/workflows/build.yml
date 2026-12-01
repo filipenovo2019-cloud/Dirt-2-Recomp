@@ -126,6 +126,7 @@ jobs:
       - name: Build Android APK
         run: |
           sudo rm -rf /usr/include/c++/15
+          ln -sfn linux-x86_64 "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/darwin-x86_64"
           bash tools/scripts/build_android.sh
       - uses: actions/upload-artifact@v4
         with:
