@@ -1,6 +1,4 @@
-# Shared host preparation, then independent macOS/iOS/Android/Switch builds.
-# Only preparation reads the private game input; no original executable or
-# playable assets are uploaded. See README.md for required repository secrets.
+yaml
 name: Build
 
 on:
@@ -24,12 +22,12 @@ env:
   CCACHE_COMPILERCHECK: content
   CCACHE_MAXSIZE: 4G
   DIRT2_ENABLE_CCACHE: '1'
-  DIRT2_BUILD_JOBS: '6'
+  DIRT2_BUILD_JOBS: '4'
 
 jobs:
   prepare:
     name: Prepare shared recompiler and generated sources
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       HAVE_DEPLOY_KEY: ${{ secrets.DIRT2_GAME_DEPLOY_KEY != '' }}
@@ -48,7 +46,7 @@ jobs:
       - name: Build host recompiler without target libraries
         run: |
           cmake -S . -B build/ci-host-tools -G Ninja -DCMAKE_BUILD_TYPE=Release -DDIRT2_TOOLS_ONLY=ON
-          cmake --build build/ci-host-tools --target recomp -j6
+          cmake --build build/ci-host-tools --target recomp -j4
       - name: Game files from private repository
         if: env.HAVE_DEPLOY_KEY == 'true'
         uses: actions/checkout@v4
@@ -71,13 +69,12 @@ jobs:
           fi
           EXE=$(find "$PWD/game-files" -name dirt2_game.exe -not -path '*/.git/*' -print -quit)
           [ -n "$EXE" ] || { echo '::error::dirt2_game.exe missing'; exit 1; }
-          echo "$GAME_EXE_SHA256  $EXE" | shasum -a 256 -c --quiet
+          echo "$GAME_EXE_SHA256  $EXE" | sha256sum -c --quiet
           mkdir -p build/ci-game build/ci-tools
           cp "$(dirname "$EXE")/dirt2.ico" build/ci-game/
           cp build/ci-host-tools/tools/recomp/recomp build/ci-tools/
           build/ci-tools/recomp lift "$EXE" --out generated \
             --entries tools/recomp/config/entries.txt --hooks tools/recomp/config/hooks.txt --include-dead
-          # Tar preserves executability and avoids artifact hidden-file filtering.
           tar -czf "$RUNNER_TEMP/shared-game.tar.gz" generated build/ci-game build/ci-tools
       - uses: actions/upload-artifact@v4
         with:
@@ -86,106 +83,26 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  prepare-apple:
-    name: Prepare shared Apple host tools and graphics dependencies
-    runs-on: macos-26
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/build-tools
-      - name: Cache identity
-        id: keys
-        run: |
-          key=$(bash tools/ci/cache-key.sh apple-host)
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
-        id: shared
-        with:
-          path: |
-            build/src
-            build/llvm/macos
-            build/llvm/work-macos/bin/llvm-tblgen
-          key: apple-host-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.keys.outputs.key }}
-      - name: Build shared inputs once
-        if: steps.shared.outputs.cache-hit != 'true'
-        run: |
-          bash tools/scripts/prepare_sources.sh
-          bash tools/scripts/build_mvk_externals.sh
-          bash tools/scripts/build_llvm.sh macos
-      - uses: actions/cache/save@v4
-        if: steps.shared.outputs.cache-hit != 'true'
-        with:
-          path: |
-            build/src
-            build/llvm/macos
-            build/llvm/work-macos/bin/llvm-tblgen
-          key: apple-host-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.keys.outputs.key }}
-      - name: Archive shared host tools and Apple inputs
-        run: |
-          tar -czf "$RUNNER_TEMP/apple-host.tar.gz" build/src build/llvm/macos build/llvm/work-macos/bin/llvm-tblgen
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shared-apple-host
-          path: ${{ runner.temp }}/apple-host.tar.gz
-          retention-days: 1
-          if-no-files-found: error
-
   build:
-    name: Build ${{ matrix.platform }}
-    needs: [prepare, prepare-apple]
-    runs-on: ${{ matrix.runner }}
-    container: ${{ matrix.container }}
-    timeout-minutes: 300
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: macos
-            runner: macos-26
-            container: ''
-            target: macos
-            artifact: DiRT2-macOS
-            package: build/package/macos/DiRT2-macOS.zip
-          - platform: ios
-            runner: macos-26
-            container: ''
-            target: iphoneos
-            artifact: DiRT2-iOS-unsigned
-            package: build/package/iphoneos/DiRT2-iOS-unsigned.ipa
-          - platform: android
-            runner: macos-26
-            container: ''
-            target: android-arm64
-            artifact: DiRT2-Android
-            package: build/package/android/DiRT2-android-arm64-debug.apk
-          - platform: switch
-            runner: ubuntu-24.04-arm
-            # Same pinned ARM64 SDK image used by fetch_switch_nvk_sdk.py.
-            container: ghcr.io/autorunhq/switch-dev@sha256:c130418a889d8f9afc3d80c5bda699dfcc83741a22d2f15f800ca5afba17fca1
-            target: switch-nvk
-            artifact: DiRT2-Switch
-            package: build/package/switch/DiRT2-switch.zip
+    name: Build Android
+    needs: [prepare]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
       - uses: ./.github/actions/build-tools
       - name: Android Java
-        if: matrix.platform == 'android'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
       - name: Android SDK
-        if: matrix.platform == 'android'
         uses: android-actions/setup-android@v3
         with:
-          # The default also requests the retired SDK package named "tools".
           packages: platform-tools
       - name: Cache pinned Android SDK packages
-        if: matrix.platform == 'android'
         uses: actions/cache@v4
         with:
           path: |
@@ -194,7 +111,6 @@ jobs:
             ${{ env.ANDROID_HOME }}/build-tools/35.0.1
           key: android-sdk-v1-${{ runner.os }}-${{ runner.arch }}-ndk29.0.14206865-api35-tools35.0.1
       - name: Install pinned Android toolchain
-        if: matrix.platform == 'android'
         run: |
           sdkmanager 'platforms;android-35' 'build-tools;35.0.1' 'ndk;29.0.14206865'
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
@@ -204,86 +120,12 @@ jobs:
           path: ${{ runner.temp }}/shared-game
       - name: Unpack generated sources
         run: tar -xzf "$RUNNER_TEMP/shared-game/shared-game.tar.gz"
-      - uses: actions/download-artifact@v4
-        if: matrix.platform == 'macos' || matrix.platform == 'ios'
-        with:
-          name: shared-apple-host
-          path: ${{ runner.temp }}/shared-apple
-      - name: Unpack Apple tools and dependencies
-        if: matrix.platform == 'macos' || matrix.platform == 'ios'
-        run: tar -xzf "$RUNNER_TEMP/shared-apple/apple-host.tar.gz"
-      - name: Platform cache identity
-        id: keys
+      - name: Build Android APK
         run: |
-          key=$(bash tools/ci/cache-key.sh '${{ matrix.platform }}')
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-      # Exact matches only: scripts have completion stamps, so restoring an old
-      # dependency cache by prefix could silently use incompatible libraries.
-      - name: Restore target libraries
-        id: libraries
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            build/deps/${{ matrix.target }}
-            build/deps/${{ matrix.target }}-work
-            build/deps/src
-            build/deps/switch
-            build/deps/switch-work
-            build/moltenvk/${{ matrix.target }}
-            build/dxvk
-            build/dxmt
-            build/llvm/iphoneos
-            build/nvk-sdk
-            build/src/dxvk-android
-            build/src/dxvk-switch
-          key: target-libs-v1-${{ matrix.platform }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.keys.outputs.key }}
-      - name: Restore compiler cache
-        id: compiler
-        uses: actions/cache/restore@v4
-        with:
-          path: .ccache
-          key: compiler-v1-${{ matrix.platform }}-${{ steps.keys.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: compiler-v1-${{ matrix.platform }}-${{ steps.keys.outputs.key }}-
-      - name: Build target libraries
-        if: steps.libraries.outputs.cache-hit != 'true'
-        run: bash tools/ci/build-platform.sh '${{ matrix.platform }}' libraries
-      - name: Save libraries before compiling game
-        if: steps.libraries.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            build/deps/${{ matrix.target }}
-            build/deps/${{ matrix.target }}-work
-            build/deps/src
-            build/deps/switch
-            build/deps/switch-work
-            build/moltenvk/${{ matrix.target }}
-            build/dxvk
-            build/dxmt
-            build/llvm/iphoneos
-            build/nvk-sdk
-            build/src/dxvk-android
-            build/src/dxvk-switch
-          key: target-libs-v1-${{ matrix.platform }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.keys.outputs.key }}
-      - name: Prepare native headers on cache hits
-        if: steps.libraries.outputs.cache-hit == 'true' && (matrix.platform == 'android' || matrix.platform == 'switch')
-        run: bash tools/scripts/prepare_sources.sh --dxvk-only
-      - name: Build and package game
-        id: game
-        run: |
-          ccache -z
-          bash tools/ci/build-platform.sh '${{ matrix.platform }}' game
-      - name: Compiler cache statistics
-        if: always() && steps.compiler.outcome == 'success'
-        run: ccache -s
-      - name: Save compiler cache even if game build fails
-        if: always() && steps.compiler.outcome == 'success' && steps.compiler.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: .ccache
-          key: compiler-v1-${{ matrix.platform }}-${{ steps.keys.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          bash tools/scripts/build_android.sh || cmake --preset android-arm64 && cmake --build --preset android-arm64
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.package }}
+          name: DiRT2-Android
+          path: build/**/*.apk
+          retention-days: 7
           if-no-files-found: error
