@@ -93,7 +93,7 @@ jobs:
         with:
           submodules: recursive
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache meson pkg-config nasm glslang-tools python3-mako
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache meson pkg-config nasm glslang-tools python3-mako imagemagick
       - name: Android Java
         uses: actions/setup-java@v4
         with:
@@ -129,6 +129,32 @@ jobs:
         run: |
           sudo rm -rf /usr/include/c++/15
           ln -sfn linux-x86_64 "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/darwin-x86_64"
+          sudo tee /usr/local/bin/sips > /dev/null << 'EOF'
+          #!/usr/bin/env python3
+          import sys, subprocess
+          args = sys.argv[1:]
+          w = h = out = src = None
+          i = 0
+          while i < len(args):
+              if args[i] == '-z':
+                  h, w = args[i+1], args[i+2]
+                  i += 3
+              elif args[i] == '--out':
+                  out = args[i+1]
+                  i += 2
+              elif args[i] in ('-s', '--setProperty'):
+                  i += 3
+              else:
+                  src = args[i]
+                  i += 1
+          if src and out:
+              cmd = ['convert', f'{src}[0]']
+              if w and h:
+                  cmd += ['-resize', f'{w}x{h}!']
+              cmd.append(out)
+              subprocess.run(cmd, check=True)
+          EOF
+          sudo chmod +x /usr/local/bin/sips
           bash tools/scripts/build_android.sh
       - uses: actions/upload-artifact@v4
         with:
