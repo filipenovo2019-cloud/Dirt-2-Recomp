@@ -1,4 +1,4 @@
-name: Build
+name: Build2
 
 on:
   workflow_dispatch:
@@ -120,35 +120,22 @@ jobs:
           name: shared-game-inputs
           path: ${{ runner.temp }}/shared-game
       - name: Unpack generated sources and inject Turnip Vulkan 1.3 driver
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           tar -xzf "$RUNNER_TEMP/shared-game/shared-game.tar.gz"
           cp build/ci-game/dirt2.ico ./dirt2.ico
           mkdir -p "Colin McRae DiRT 2 (v.1.1) [Steam-Rip]/Dirt 2"
           cp build/ci-game/dirt2.ico "Colin McRae DiRT 2 (v.1.1) [Steam-Rip]/Dirt 2/dirt2.ico"
 
+          mkdir -p turnip_extract
+          TAG=$(gh api repos/K11MCH1/AdrenoToolsDrivers/releases --jq '[.[] | select(.assets | length > 0)][0].tag_name')
+          echo "Tag Turnip encontrada: $TAG"
+          gh release download "$TAG" -R K11MCH1/AdrenoToolsDrivers -p "*.zip" -D turnip_extract
+          for z in turnip_extract/*.zip; do unzip -oq "$z" -d turnip_extract; done
+
           python3 - << 'PY'
-          import json, os, shutil, urllib.request, zipfile
-
-          api = "https" + "://://github.com"
-          req = urllib.request.Request(api, headers={"User-Agent": "Mozilla/5.0"})
-          releases = json.loads(urllib.request.urlopen(req).read().decode())
-
-          zip_url = None
-          for rel in releases:
-              for asset in rel.get("assets", []):
-                  if asset["name"].endswith(".zip"):
-                      zip_url = asset["browser_download_url"]
-                      break
-              if zip_url:
-                  break
-
-          assert zip_url, "Nenhum zip Turnip encontrado"
-          print("Baixando Turnip:", zip_url)
-          urllib.request.urlretrieve(zip_url, "turnip.zip")
-
-          os.makedirs("turnip_extract", exist_ok=True)
-          with zipfile.ZipFile("turnip.zip", "r") as zf:
-              zf.extractall("turnip_extract")
+          import os, shutil
 
           so_path = None
           for root, _, files in os.walk("turnip_extract"):
@@ -160,7 +147,7 @@ jobs:
                   break
 
           assert so_path, "Arquivo .so do Turnip nao encontrado"
-          print("Driver encontrado:", so_path)
+          print("Driver Turnip encontrado:", so_path)
 
           targets = ["android/app/src/main/jniLibs/arm64-v8a"]
           for root, dirs, _ in os.walk("."):
