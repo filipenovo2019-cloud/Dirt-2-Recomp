@@ -119,7 +119,7 @@ jobs:
         with:
           name: shared-game-inputs
           path: ${{ runner.temp }}/shared-game
-      - name: Unpack generated sources and inject Turnip Vulkan 1.3 driver
+      - name: Unpack generated sources and bundle Turnip as app libvulkan.so
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -156,19 +156,8 @@ jobs:
 
           for t in set(targets):
               os.makedirs(t, exist_ok=True)
-              shutil.copy2(so_path, os.path.join(t, "libvulkan_freedreno.so"))
-
-          for root, _, files in os.walk("."):
-              for fn in files:
-                  if fn.endswith(".java") or fn.endswith(".kt"):
-                      p = os.path.join(root, fn)
-                      with open(p, "r", encoding="utf-8", errors="ignore") as f:
-                          txt = f.read()
-                      if "Dirt2Activity" in txt and "getLibraries" in txt:
-                          txt = txt.replace('"dirt2"', '"vulkan_freedreno", "dirt2"')
-                          with open(p, "w", encoding="utf-8") as f:
-                              f.write(txt)
-                          print("Atualizado getLibraries em:", p)
+              shutil.copy2(so_path, os.path.join(t, "libvulkan.so"))
+              print("Copiado Turnip como libvulkan.so em:", t)
           PY
       - name: Build Android APK
         run: |
@@ -200,32 +189,6 @@ jobs:
               subprocess.run(cmd, check=True)
           EOF
           sudo chmod +x /usr/local/bin/sips
-
-          REAL_GIT=$(which git)
-          sudo tee /usr/local/bin/git > /dev/null << EOF
-          #!/bin/bash
-          "$REAL_GIT" "\$@"
-          STATUS=\$?
-          if [ \$STATUS -eq 0 ] && [[ "\$*" == *"apply"* ]]; then
-              python3 - << 'PY2'
-          import os
-          for root, _, files in os.walk("."):
-              for fn in files:
-                  if fn in ("vulkan_loader.cpp", "SDL_androidvulkan.c"):
-                      p = os.path.join(root, fn)
-                      with open(p, "r", encoding="utf-8", errors="ignore") as f:
-                          txt = f.read()
-                      new_txt = txt.replace('"libvulkan.so.1"', '"libvulkan_freedreno.so"').replace('"libvulkan.so"', '"libvulkan_freedreno.so"')
-                      if new_txt != txt:
-                          with open(p, "w", encoding="utf-8") as f:
-                              f.write(new_txt)
-                          print("Patched Vulkan loader em:", p)
-          PY2
-          fi
-          exit \$STATUS
-          EOF
-          sudo chmod +x /usr/local/bin/git
-
           bash tools/scripts/build_android.sh
       - uses: actions/upload-artifact@v4
         with:
