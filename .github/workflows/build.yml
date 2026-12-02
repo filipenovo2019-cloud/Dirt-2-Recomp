@@ -120,15 +120,17 @@ jobs:
           name: shared-game-inputs
           path: ${{ runner.temp }}/shared-game
       - name: Unpack generated sources and inject Turnip Vulkan 1.3 driver
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           tar -xzf "$RUNNER_TEMP/shared-game/shared-game.tar.gz"
           cp build/ci-game/dirt2.ico ./dirt2.ico
           mkdir -p "Colin McRae DiRT 2 (v.1.1) [Steam-Rip]/Dirt 2"
           cp build/ci-game/dirt2.ico "Colin McRae DiRT 2 (v.1.1) [Steam-Rip]/Dirt 2/dirt2.ico"
 
-          TURNIP_URL=$(curl -s https://github.com | grep browser_download_url | grep arm64 | cut -d '"' -f 4 | head -n 1)
-          curl -fsSL "$TURNIP_URL" -o turnip.zip
-          unzip -q turnip.zip -d turnip_extract
+          mkdir -p turnip_extract
+          gh release download -R nihui/mesa-turnip-android-driver -p "*.zip" -D turnip_extract
+          unzip -q "turnip_extract/*.zip" -d turnip_extract
           TURNIP_SO=$(find turnip_extract -name "libvulkan_freedreno.so" | head -n 1)
           [ -n "$TURNIP_SO" ] || { echo '::error::libvulkan_freedreno.so not found'; exit 1; }
 
