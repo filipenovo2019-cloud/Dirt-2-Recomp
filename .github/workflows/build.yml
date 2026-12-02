@@ -1,4 +1,4 @@
-name: Build2
+name: Build
 
 on:
   workflow_dispatch:
@@ -158,8 +158,7 @@ jobs:
               os.makedirs(t, exist_ok=True)
               shutil.copy2(so_path, os.path.join(t, "libvulkan_freedreno.so"))
 
-          count = 0
-          for folder in ["third_party", "src", "runtime", "android"]:
+          for folder in ["src", "runtime", "android"]:
               if not os.path.isdir(folder):
                   continue
               for root, _, files in os.walk(folder):
@@ -173,10 +172,8 @@ jobs:
                               txt = txt.replace('"libvulkan.so"', '"libvulkan_freedreno.so"')
                               with open(p, "w", encoding="utf-8") as f:
                                   f.write(txt)
-                              count += 1
                       except Exception:
                           pass
-          print("Arquivos atualizados para Turnip:", count)
           PY
       - name: Build Android APK
         run: |
@@ -208,6 +205,19 @@ jobs:
               subprocess.run(cmd, check=True)
           EOF
           sudo chmod +x /usr/local/bin/sips
+
+          REAL_GIT=$(which git)
+          sudo tee /usr/local/bin/git > /dev/null << EOF
+          #!/bin/bash
+          "$REAL_GIT" "\$@"
+          STATUS=\$?
+          if [ \$STATUS -eq 0 ] && [[ "\$*" == *"apply"* ]]; then
+              find . -name "vulkan_loader.cpp" -exec sed -i 's/"libvulkan\.so\.1"/"libvulkan_freedreno.so"/g; s/"libvulkan\.so"/"libvulkan_freedreno.so"/g' {} + 2>/dev/null || true
+          fi
+          exit \$STATUS
+          EOF
+          sudo chmod +x /usr/local/bin/git
+
           bash tools/scripts/build_android.sh
       - uses: actions/upload-artifact@v4
         with:
