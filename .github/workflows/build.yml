@@ -129,10 +129,11 @@ jobs:
           cp build/ci-game/dirt2.ico "Colin McRae DiRT 2 (v.1.1) [Steam-Rip]/Dirt 2/dirt2.ico"
 
           mkdir -p turnip_extract
-          gh release download -R nihui/mesa-turnip-android-driver -p "*.zip" -D turnip_extract
-          unzip -q "turnip_extract/*.zip" -d turnip_extract
-          TURNIP_SO=$(find turnip_extract -name "libvulkan_freedreno.so" | head -n 1)
-          [ -n "$TURNIP_SO" ] || { echo '::error::libvulkan_freedreno.so not found'; exit 1; }
+          gh release download -R nihui/mesa-turnip-android-driver -p "*arm64*.zip" -D turnip_extract || gh release download -R nihui/mesa-turnip-android-driver -p "*.zip" -D turnip_extract
+          for z in turnip_extract/*.zip; do unzip -oq "$z" -d turnip_extract; done
+          TURNIP_SO=$(find turnip_extract -name "*freedreno*.so" -o -name "vulkan*.so" | grep -E "64|arm64|freedreno" | head -n 1)
+          [ -n "$TURNIP_SO" ] || TURNIP_SO=$(find turnip_extract -name "*.so" | head -n 1)
+          [ -n "$TURNIP_SO" ] || { echo '::error::Turnip .so not found'; ls -la turnip_extract; exit 1; }
 
           find . -type d -name "jniLibs" | while read -r dir; do
             mkdir -p "$dir/arm64-v8a"
