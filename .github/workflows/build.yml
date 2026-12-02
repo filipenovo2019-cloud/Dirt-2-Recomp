@@ -158,6 +158,18 @@ jobs:
               os.makedirs(t, exist_ok=True)
               shutil.copy2(so_path, os.path.join(t, "libvulkan_freedreno.so"))
 
+          for root, _, files in os.walk("."):
+              for fn in files:
+                  if fn.endswith(".java") or fn.endswith(".kt"):
+                      p = os.path.join(root, fn)
+                      with open(p, "r", encoding="utf-8", errors="ignore") as f:
+                          txt = f.read()
+                      if "Dirt2Activity" in txt and "getLibraries" in txt:
+                          txt = txt.replace('"dirt2"', '"vulkan_freedreno", "dirt2"')
+                          with open(p, "w", encoding="utf-8") as f:
+                              f.write(txt)
+                          print("Atualizado getLibraries em:", p)
+
           for folder in ["src", "runtime", "android"]:
               if not os.path.isdir(folder):
                   continue
@@ -167,11 +179,14 @@ jobs:
                       try:
                           with open(p, "r", encoding="utf-8") as f:
                               txt = f.read()
-                          if '"libvulkan.so"' in txt or '"libvulkan.so.1"' in txt:
-                              txt = txt.replace('"libvulkan.so.1"', '"libvulkan_freedreno.so"')
-                              txt = txt.replace('"libvulkan.so"', '"libvulkan_freedreno.so"')
+                          if "SDL_main(" in txt and "setenv(" not in txt:
+                              txt = txt.replace(
+                                  "SDL_main(",
+                                  '__attribute__((constructor)) static void force_turnip() { setenv("SDL_VULKAN_LIBRARY", "libvulkan_freedreno.so", 1); }\nint SDL_main_unused_decl();\nSDL_main('
+                              )
                               with open(p, "w", encoding="utf-8") as f:
                                   f.write(txt)
+                              print("Injetado force_turnip em:", p)
                       except Exception:
                           pass
           PY
@@ -205,19 +220,6 @@ jobs:
               subprocess.run(cmd, check=True)
           EOF
           sudo chmod +x /usr/local/bin/sips
-
-          REAL_GIT=$(which git)
-          sudo tee /usr/local/bin/git > /dev/null << EOF
-          #!/bin/bash
-          "$REAL_GIT" "\$@"
-          STATUS=\$?
-          if [ \$STATUS -eq 0 ] && [[ "\$*" == *"apply"* ]]; then
-              find . -name "vulkan_loader.cpp" -exec sed -i 's/"libvulkan\.so\.1"/"libvulkan_freedreno.so"/g; s/"libvulkan\.so"/"libvulkan_freedreno.so"/g' {} + 2>/dev/null || true
-          fi
-          exit \$STATUS
-          EOF
-          sudo chmod +x /usr/local/bin/git
-
           bash tools/scripts/build_android.sh
       - uses: actions/upload-artifact@v4
         with:
