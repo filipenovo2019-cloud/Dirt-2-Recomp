@@ -120,31 +120,77 @@ jobs:
           name: shared-game-inputs
           path: ${{ runner.temp }}/shared-game
       - name: Unpack generated sources and inject Turnip Vulkan 1.3 driver
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           tar -xzf "$RUNNER_TEMP/shared-game/shared-game.tar.gz"
           cp build/ci-game/dirt2.ico ./dirt2.ico
           mkdir -p "Colin McRae DiRT 2 (v.1.1) [Steam-Rip]/Dirt 2"
           cp build/ci-game/dirt2.ico "Colin McRae DiRT 2 (v.1.1) [Steam-Rip]/Dirt 2/dirt2.ico"
 
-          mkdir -p turnip_extract
-          TAG=$(gh release list -R K11MCH1/AdrenoToolsDrivers -L 5 --json tagName -q '.[0].tagName')
-          gh release download "$TAG" -R K11MCH1/AdrenoToolsDrivers -D turnip_extract
-          for z in turnip_extract/*.zip; do unzip -oq "$z" -d turnip_extract; done
-          TURNIP_SO=$(find turnip_extract -name "*.so" | head -n 1)
-          [ -n "$TURNIP_SO" ] || { echo '::error::Turnip .so not found'; ls -la turnip_extract; exit 1; }
+          python3 - << 'PY'
+          import json, os, shutil, urllib.request, zipfile
 
-          find . -type d -name "jniLibs" | while read -r dir; do
-            mkdir -p "$dir/arm64-v8a"
-            cp "$TURNIP_SO" "$dir/arm64-v8a/libvulkan_freedreno.so"
-          done
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          cp "$TURNIP_SO" android/app/src/main/jniLibs/arm64-v8a/libvulkan_freedreno.so
+          api = "https" + "://://github.com"
+          req = urllib.request.Request(api, headers={"User-Agent": "Mozilla/5.0"})
+          releases = json.loads(urllib.request.urlopen(req).read().decode())
 
-          grep -rn '"libvulkan.so"' third_party/ src/ runtime/ android/ 2>/dev/null | cut -d: -f1 | sort -u | while read -r f; do
-            sed -i 's/"libvulkan\.so"/"libvulkan_freedreno.so"/g' "$f"
-          done
+          zip_url = None
+          for rel in releases:
+              for asset in rel.get("assets", []):
+                  if asset["name"].endswith(".zip"):
+                      zip_url = asset["browser_download_url"]
+                      break
+              if zip_url:
+                  break
+
+          assert zip_url, "Nenhum zip Turnip encontrado"
+          print("Baixando Turnip:", zip_url)
+          urllib.request.urlretrieve(zip_url, "turnip.zip")
+
+          os.makedirs("turnip_extract", exist_ok=True)
+          with zipfile.ZipFile("turnip.zip", "r") as zf:
+              zf.extractall("turnip_extract")
+
+          so_path = None
+          for root, _, files in os.walk("turnip_extract"):
+              for fn in files:
+                  if fn.endswith(".so"):
+                      so_path = os.path.join(root, fn)
+                      break
+              if so_path:
+                  break
+
+          assert so_path, "Arquivo .so do Turnip nao encontrado"
+          print("Driver encontrado:", so_path)
+
+          targets = ["android/app/src/main/jniLibs/arm64-v8a"]
+          for root, dirs, _ in os.walk("."):
+              if "jniLibs" in dirs:
+                  targets.append(os.path.join(root, "jniLibs", "arm64-v8a"))
+
+          for t in set(targets):
+              os.makedirs(t, exist_ok=True)
+              shutil.copy2(so_path, os.path.join(t, "libvulkan_freedreno.so"))
+
+          count = 0
+          for folder in ["third_party", "src", "runtime", "android"]:
+              if not os.path.isdir(folder):
+                  continue
+              for root, _, files in os.walk(folder):
+                  for fn in files:
+                      p = os.path.join(root, fn)
+                      try:
+                          with open(p, "r", encoding="utf-8") as f:
+                              txt = f.read()
+                          if '"libvulkan.so"' in txt or '"libvulkan.so.1"' in txt:
+                              txt = txt.replace('"libvulkan.so.1"', '"libvulkan_freedreno.so"')
+                              txt = txt.replace('"libvulkan.so"', '"libvulkan_freedreno.so"')
+                              with open(p, "w", encoding="utf-8") as f:
+                                  f.write(txt)
+                              count += 1
+                      except Exception:
+                          pass
+          print("Arquivos atualizados para Turnip:", count)
+          PY
       - name: Build Android APK
         run: |
           sudo rm -rf /usr/include/c++/15
