@@ -129,10 +129,10 @@ jobs:
           cp build/ci-game/dirt2.ico "Colin McRae DiRT 2 (v.1.1) [Steam-Rip]/Dirt 2/dirt2.ico"
 
           mkdir -p turnip_extract
-          gh release download -R K11MCH1/AdrenoToolsDrivers -p "*.zip" -D turnip_extract
+          TAG=$(gh release list -R K11MCH1/AdrenoToolsDrivers -L 5 --json tagName -q '.[0].tagName')
+          gh release download "$TAG" -R K11MCH1/AdrenoToolsDrivers -D turnip_extract
           for z in turnip_extract/*.zip; do unzip -oq "$z" -d turnip_extract; done
-          TURNIP_SO=$(find turnip_extract -name "*freedreno*.so" -o -name "vulkan*.so" | head -n 1)
-          [ -n "$TURNIP_SO" ] || TURNIP_SO=$(find turnip_extract -name "*.so" | head -n 1)
+          TURNIP_SO=$(find turnip_extract -name "*.so" | head -n 1)
           [ -n "$TURNIP_SO" ] || { echo '::error::Turnip .so not found'; ls -la turnip_extract; exit 1; }
 
           find . -type d -name "jniLibs" | while read -r dir; do
